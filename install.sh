@@ -102,25 +102,48 @@ config_after_install() {
     fi
 }
 
+# 安装包来源：优先本仓库的 release，没有旧格式包时回退到上游 0.3.x 的 release。
+# 上游 1.x 起改名为 x-ui-panel-linux-*，与本版(0.3.x)不兼容，故只匹配 x-ui-linux-*
+panel_repo="wyhaha777/x-ui"
+upstream_repo="vaxilu/x-ui"
+
+find_package_url() {
+    local repo=$1 version=$2 api_url
+    if [[ -n $version ]]; then
+        api_url="https://api.github.com/repos/${repo}/releases/tags/${version}"
+    else
+        api_url="https://api.github.com/repos/${repo}/releases"
+    fi
+    curl -Ls "$api_url" |
+        grep -o "https://github.com/${repo}/releases/download/[^\"]*x-ui-linux-${arch}\.tar\.gz" |
+        head -n 1
+}
+
 install_x-ui() {
-    systemctl stop x-ui
+    # 首次安装时 unit 尚未安装，systemd 会报 "Unit x-ui.service not loaded"
+    systemctl stop x-ui >/dev/null 2>&1 || true
     cd /usr/local/
 
     if [ $# == 0 ]; then
-        last_version=$(curl -Ls "https://api.github.com/repos/wyhaha777/x-ui/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-        if [[ ! -n "$last_version" ]]; then
+        url=$(find_package_url ${panel_repo} "")
+        if [[ ! -n "$url" ]]; then
+            echo -e "${yellow}${panel_repo} 没有可用的 release，改用上游 ${upstream_repo} 的安装包${plain}"
+            url=$(find_package_url ${upstream_repo} "")
+        fi
+        if [[ ! -n "$url" ]]; then
             echo -e "${red}检测 x-ui 版本失败，可能是超出 Github API 限制，请稍后再试，或手动指定 x-ui 版本安装${plain}"
             exit 1
         fi
+        last_version=$(echo ${url} | sed -E 's|.*/download/([^/]+)/.*|\1|')
         echo -e "检测到 x-ui 最新版本：${last_version}，开始安装"
-        wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz https://github.com/wyhaha777/x-ui/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz
+        wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz ${url}
         if [[ $? -ne 0 ]]; then
             echo -e "${red}下载 x-ui 失败，请确保你的服务器能够下载 Github 的文件${plain}"
             exit 1
         fi
     else
         last_version=$1
-        url="https://github.com/wyhaha777/x-ui/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"
+        url="https://github.com/${panel_repo}/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"
         echo -e "开始安装 x-ui v$1"
         wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz ${url}
         if [[ $? -ne 0 ]]; then
