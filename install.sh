@@ -143,11 +143,18 @@ install_x-ui() {
         fi
     else
         last_version=$1
-        url="https://github.com/${panel_repo}/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"
+        url=$(find_package_url ${panel_repo} ${last_version})
+        if [[ ! -n "$url" ]]; then
+            url=$(find_package_url ${upstream_repo} ${last_version})
+        fi
+        if [[ ! -n "$url" ]]; then
+            echo -e "${red}下载 x-ui v$1 失败，请确保此版本存在${plain}"
+            exit 1
+        fi
         echo -e "开始安装 x-ui v$1"
         wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz ${url}
         if [[ $? -ne 0 ]]; then
-            echo -e "${red}下载 x-ui v$1 失败，请确保此版本存在${plain}"
+            echo -e "${red}下载 x-ui v$1 失败，请确保你的服务器能够下载 Github 的文件${plain}"
             exit 1
         fi
     fi
